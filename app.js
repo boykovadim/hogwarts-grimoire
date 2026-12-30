@@ -45,16 +45,19 @@ function board(){
  if(!s.id)return empty()
  let n=s.n,w=Math.min(26,Math.max(17.2,230/(n+1.4)))*s.scale
  let h=Math.max(114,71+n*6.9)*(s.height||1)
+ const grid=s.layout?gridLayout(n,s.layout):null
+ if(grid){h=grid.height;w=grid.width}
  return `<section class="play"><div class="split"><h1>Гримуар</h1>${B(icon(4)+progress(),'invite()')}</div>
- <div class="board" style="--ms:${s.mscale||1};--tall:${h};--token:${w}cqw"><div class="ring"></div>
+ <div class="board ${grid?'lined':''}" style="--ms:${s.mscale||1};--tall:${h};--token:${w}cqw"><div class="ring"></div>
  <div class="hub">${icon(7)}<h2>${s.players.filter(p=>!p.dead).length} из ${n}</h2><small>в живых</small>${B('Ночь '+s.night,'go(2)')}</div>
  ${join(s.players,(p,i)=>{
  let a=2*Math.PI*((s.reverse?-i:i)+(s.turn||0))/n
  let offset=n>=11?.106:n>=9?.06:0
  a+=offset*Math.sin(2*a)
  let x=p.x??50+(49-w/2)*Math.sin(a),y=p.y??48+(46-w*.5*100/h)*-Math.cos(a)
+ if(grid){let point=grid.point(i);x=p.x??point[0];y=p.y??point[1]}
  let r=roles[p.r]
- return `<button data-seat="${i}" class="seat ${p.dead?'dead':''} ${p.key?'g'+r.g:''}" style="--x:${x}%;--y:${y}%" aria-label="${pname(p)} ${p.key?r.name:'Ожидает'}">${medal(p.key?p.r:-1,0,p.key?r.name:'Место '+p.n)}<span class="num">${p.n}</span><label>${p.dead?(p.used?'† ':'† ◈ '):''}${pname(p)}</label>${s.badges&&p.key?nightBadge(p):''}</button>
+ return `<button data-seat="${i}" class="seat ${p.dead?'dead':''} ${p.key?'g'+r.g:''}" style="--x:${x}%;--y:${y}%;--spin:${p.angle||0}deg" aria-label="${pname(p)} ${p.key?r.name:'Ожидает'}">${medal(p.key?p.r:-1,0,p.key?r.name:'Место '+p.n)}<span class="num">${p.n}</span><label>${p.dead?(p.used?'† ':'† ◈ '):''}${pname(p)}</label>${s.badges&&p.key?nightBadge(p):''}</button>
  ${join(p.marks,(m,j)=>{
  let angle=a+Math.PI+(j%2?-1:1)*Math.ceil(j/2)*.9+(Math.cos(a)>.88?.46:0)
  let tx=m[2]??x+Math.sin(angle)*(w/2+4),ty=m[3]??y-Math.cos(angle)*(w/2+6)*100/h
@@ -160,12 +163,12 @@ function spy(){
  modal.showModal()
 }
 function layout(){
- pop('Расстановка',`<p>Перетаскивайте жетоны и метки отдельно. Чтобы сменить цель, положите метку прямо на другого игрока.</p>
+ pop('Расстановка',`<p>Перетаскивайте жетоны и метки отдельно. Чтобы сменить цель, положите метку прямо на другого игрока.</p>${layoutMenu(true)}
  <label>Размер ролей<input type="range" min=".65" max="1.38" step=".01" value="${s.scale}" oninput="s.scale=+this.value;render()"></label>
  <label>Высота поля<input type="range" min=".75" max="1.7" step=".05" value="${s.height||1}" oninput="s.height=+this.value;render()"></label>
  <label>Размер напоминаний<input type="range" min=".7" max="1.6" step=".05" value="${s.mscale||1}" oninput="s.mscale=+this.value;render()"></label>
  <label class="row"><input type="checkbox" ${s.badges?'checked':''} onchange="s.badges=this.checked;render()">Порядок пробуждений на ролях</label>
- <div class="actions">${B('↶ Влево','arrange(-1)')}${B('Вправо ↷','arrange(1)')}${B('Отразить','arrange(0,true)')}${B('Сбросить высоту','s.height=1;shut();render()')}${B('Восстановить круг','arrange(0,false,true)')}</div>${B('Готово','shut()','primary')}`)
+ <div class="actions">${B('↶ Влево','arrange(-1)')}${B('Вправо ↷','arrange(1)')}${B('Отразить','arrange(0,true)')}${B('Сбросить высоту','s.height=1;shut();render()')}${B('Восстановить круг','chooseLayout(0)')}</div>${B('Готово','shut()','primary')}`)
 }
 
 function targets(){
@@ -193,8 +196,9 @@ function setup(){
  <div class="dock"><b>${n} из ${s.n} ролей</b>${B(icon(4)+(active?'Открыть раздачу':'Начать раздачу'),active?'invite()':'prepare()','primary')}</div>
  ${active?'':`<div class="warn">${issues().join(' ')}</div>`}</aside>
  <section><div class="split"><h1>Выбор ролей</h1>${B('Список ролей','catalog()')}</div>
+  <label class="row skills"><input type="checkbox" ${s.abilities?"checked":""} onchange="s.abilities=this.checked;render()">Показать способности ролей</label>
  ${active?'<p>Состав зафиксирован до новой игры.</p>':''}
- ${join(groups,(t,g)=>`<h2 class="section g${g}"><i class="dot"></i>${t}</h2><div class="cards">${join(roles.filter(r=>r.g===g),r=>`<div class="choice g${g} ${has(r.id)?'selected':''}">${B(`<span class="tick">${has(r.id)?'✓':''}</span>${medal(r.id)}<span><b>${r.name}</b><small>${r.id===25?'Вариант без Демона':r.time}</small></span>`,`toggle(${r.id})`,'choose bare',`aria-pressed="${has(r.id)}"`)}${B('<span>i</span>',`info(${r.id})`,'info bare','aria-label="Способность '+r.name+'"')}</div>`)}</div>`)}
+ ${join(groups,(t,g)=>`<h2 class="section g${g}"><i class="dot"></i>${t}</h2><div class="cards">${join(roles.filter(r=>r.g===g),r=>`<div class="choice g${g} ${has(r.id)?'selected':''}">${B(`<span class="tick">${has(r.id)?'✓':''}</span>${medal(r.id)}<span><b>${r.name}</b><small>${r.id===25?'Вариант без Демона':r.time}${s.abilities?' · '+r.desc:''}</small></span>`,`toggle(${r.id})`,'choose bare',`aria-pressed="${has(r.id)}"`)}${B('<span>i</span>',`info(${r.id})`,'info bare','aria-label="Способность '+r.name+'"')}</div>`)}</div>`)}
  </section><div class="mobileDock"><b>${n} из ${s.n} ролей</b>${B(icon(4)+(active?'Открыть раздачу':'Начать раздачу'),active?'invite()':'prepare()','primary')}</div></div>`
 }
 function resizeGame(d){s.n+=d;render()}
@@ -213,20 +217,20 @@ function autoPick(){
 }
 const detail=r=>`<div class="item g${r.g}">${medal(r.id)}<div><b>${r.name}</b><p>${r.time}. ${r.desc}</p></div></div>`
 function info(i){pop(types[roles[i].g],detail(roles[i]) + B('Показать жетон',`largeRole(${i})`,'full pad'))}
-function catalog(){pop('Список ролей',B('Открыть исходный лист',"window.open('roles.jpg','_blank')",'full')+join(groups,(t,g)=>`<h2 class="section g${g}">${t}</h2>`+join(roles.filter(r=>r.g===g),detail)))}
+
 const options=(a,current)=>join(a,i=>`<option value="${i}" ${i===current?'selected':''}>${roles[i].name}</option>`)
 function prepare(){
  let err=issues();if(count()!==s.n)err.unshift('Нужно выбрать ровно '+s.n+' ролей. Сейчас выбрано '+count()+'.')
  if(err.length)return pop('Проверьте состав',join(err,t=>'<p>'+t+'</p>'))
  let diff=targets().some((v,g)=>s.pick.filter(i=>i!==25&&roles[i].g===g).length!==v)
- pop('Раздача ролей',`<p>${s.n} игроков получат по одной случайной роли. Номера мест идут по часовой стрелке.</p>${diff?'<p class="warn">Состав отличается от рекомендуемого. Выбранные роли сохранятся.</p>':''}
+ pop('Раздача ролей',`<p>${s.n} игроков получат по одной случайной роли. Первое место на эллипсе расположено сверху, остальные идут по часовой стрелке.</p>${layoutMenu(false)}${diff?'<p class="warn">Состав отличается от рекомендуемого. Выбранные роли сохранятся.</p>':''}
  ${has(16)?`<label>Какую роль показать Локонсу<select id="fake">${options(roles.filter(r=>!r.g&&!has(r.id)).map(r=>r.id))}</select></label>`:''}
  ${has(25)?`<label>Злой Горожанин<select id="evil">${options(s.pick.filter(i=>i<13))}</select></label>`:''}
  ${has(22)?'<p>Нагайну и Гарри отмечу Крестражами. Остальных выберу случайно. Метки можно менять.</p>':''}
  ${B('Перемешать и раздать','deal()','primary')}`)
 }
 function deal(){
- s.id=uuid();s.fake=Number($('#fake')?.value??-1);s.evil=Number($('#evil')?.value??-1)
+ s.layout=Number($("#formation")?.value||0);s.id=uuid();s.fake=Number($('#fake')?.value??-1);s.evil=Number($('#evil')?.value??-1)
  s.players=shuffled(s.pick.filter(i=>i!==25)).map((r,i)=>({r,name:'',n:i+1,marks:[],evil:roles[r].g>1||r===s.evil}))
  if(has(22)){
  let hs=[19,10].filter(has);hs.push(...shuffled(s.pick.filter(i=>![19,10,22].includes(i))).slice(0,3-hs.length));for(let r of hs)by(r).marks.push([22,'Крестраж'])
@@ -244,7 +248,7 @@ function invite(){
  pop('Раздача ролей',`<div class="center"><div class="qr">${qr.createSvgTag(4,4)}</div><b id="progress">${progress()}</b><p id="status">${statusText()}</p></div><input readonly id="url" value="${esc(link())}" onclick="this.select()">
  ${B('Копировать ссылку','copyLink()','primary')}<p><small>Оставьте гримуар открытым на этом устройстве. Отправьте ссылку только своим игрокам. Номер занимает тот, кто первым его укажет.</small></p>${B('Передать свой телефон','localMenu()','full')}${B('К игровому полю','go(1)','bare full')}`)
 }
-async function copyLink(){try{await navigator.clipboard.writeText(link());toast('Ссылка скопирована')}catch{$('#url').select();document.execCommand('copy')}}
+async function copyLink(){try{await navigator.clipboard.writeText($('#url').value);toast('Ссылка скопирована')}catch{$('#url').select();document.execCommand('copy')}}
 function progress(){return 'Получили роль · '+s.players.filter(p=>p.key).length+' из '+s.n}
 function statusText(){return online?'● Приём игроков открыт':hostReady?'Соединяемся с сетью… Можно раздать на этом телефоне.':'Ожидание ведущего. Если открыты две вкладки гримуара, закройте вторую.'}
 function updateStatus(v){online=v;if($('#status'))$('#status').textContent=statusText()}
@@ -383,8 +387,9 @@ function seat(i){
  <input aria-label="Имя игрока" placeholder="Имя игрока" maxlength="22" value="${esc(p.name)}" oninput="renameSeat(${i},this.value)">
  ${B(icon(5)+'Показать роль',`largeRole(${p.r})`,'primary')}
  <div class="actions">${B(p.dead?'Оживить':'Отметить смерть',`change(${i},'dead')`)}${B('Напоминания',`marks(${i})`)}${p.dead?B(p.used?'Вернуть голос':'Потратить голос',`change(${i},'used')`):''}</div>
+ ${B("Повернуть жетон на 90°",`rotateOne(${i})`,"full")}
  ${join(p.marks,([id,t],j)=>B(markIcon([id,t],30)+esc(t)+' ×',`removeMark(${i},${j})`,'full bare'))}
- <details><summary>Изменить игрока</summary><div class="stack pad">${B('Сменить сторону',`change(${i},'evil')`)}${B('Заменить роль',`replaceRole(${i})`)}${B('Освободить место для повторной выдачи',`freeSeat(${i})`)}</div></details>`)
+ <details><summary>Изменить игрока</summary><div class="stack pad">${B('Сменить сторону',`change(${i},'evil')`)}${B('Поменять роли местами',`switchPlayers(${i})`)}${B('Заменить роль',`replaceRole(${i})`)}${B('Освободить место для повторной выдачи',`freeSeat(${i})`)}</div></details>`)
 }
 function freeSeat(i){pop('Освободить место?',`<p>Роль останется на месте № ${i+1}. Её можно будет получить заново с другого устройства.</p>${B('Освободить',`delete s.players[${i}].key;shut();render()`,'primary')}`)}
 function replaceRole(i){pop('Заменить роль',`<select id="replacement">${options(roles.filter(r=>!has(r.id)&&![16,25,s.fake].includes(r.id)).map(r=>r.id))}</select>${B('Заменить',`replaceWith(${i},+$('#replacement').value)`,'primary')}`)}
@@ -393,10 +398,11 @@ function change(i,k){let p=s.players[i];p[k]=!p[k];if(k==='dead')p.used=false;re
 function removeMark(i,j){s.players[i].marks.splice(j,1);render();seat(i)}
 function marks(i){
  pop('Напоминания',`<h3>${pname(s.players[i])}</h3><div class="actions">${B('Пьяный',`addMark(${i},-1,'Пьяный')`)}${B('Отравленный',`addMark(${i},-1,'Отравленный')`)}</div>
+ ${B("Добавить несколько",`multiMark(${i})`,"full")}${recentMarks(i)}
  <form class="row" onsubmit="addMark(${i},-1,this.note.value);return false"><input name="note" maxlength="60" placeholder="Своя метка" required>${B('+','')}</form>
  ${join([...roles].sort((a,b)=>Number(has(b.id))-Number(has(a.id))),r=>`<div class="item g${r.g}">${medal(r.id,40)}<div><b>${r.name}</b><div class="actions">${join(r.marks,(m,j)=>B(m,`addMark(${i},${r.id},roles[${r.id}].marks[${j}])`))}</div></div></div>`)}`)
 }
-function addMark(i,id,t){let p=s.players[i];if(!p.marks.some(m=>m[0]===id&&m[1]===t))p.marks.push([id,t]);shut();render()}
+
 function bluff(i){pop('Маска Демона',join([0,1],g=>'<h3>'+groups[g]+'</h3>'+ (join(roles.filter(r=>r.g===g&&!has(r.id)&&!s.bluffs.includes(r.id)&&r.id!==s.fake),r=>B(medal(r.id,52)+r.name,`s.bluffs[${i}]=${r.id};s.reserve=s.reserve?.filter(x=>x!==${r.id});shut();render()`,'full bare'))||'<p>Все роли заняты</p>')))}
 
 function arrange(d=0,rev=false,reset=false){s.turn=reset?0:(s.turn||0)+d;s.reverse=reset?false:rev?!s.reverse:s.reverse;s.players.forEach(p=>{delete p.x;delete p.y});s.players.forEach(p=>p.marks.forEach(m=>m.length=2));if(reset){s.scale=1;s.height=1;s.mscale=1};render();shut()}
@@ -431,8 +437,8 @@ function switchNight(v){if(later===v)return;later=v;render();if($('#night').getB
 function check(i){s.checks=s.checks.includes(i)?s.checks.filter(x=>x!==i):[...s.checks,i];save();let row=$('#step'+i);row.classList.toggle('done',s.checks.includes(i));let rows=nightRows();$('#night .split b').textContent=rows.filter(r=>s.checks.includes(r.i)).length+' / '+rows.length}
 function advance(){s.night++;s.checks=[];s.copies=[];later=true;go(2)}
 function swipe(){let a,el=$('#night');el.ontouchstart=e=>a=e.touches[0];el.ontouchend=e=>{let b=e.changedTouches[0],dx=b.clientX-a.clientX;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(b.clientY-a.clientY)*1.5)switchNight(dx<0)}}
-function more(){return `<section class="compact"><h1>Инструменты</h1><div class="actions">${B('Список ролей','catalog()')}${B('Таблички','signs()')}${B('Все жетоны','tokens()')}${B('Добавить жетон','tokenLibrary()')}${B('Странник',`extraToken(0)`)}${B('Миф',`extraToken(1)`)}${s.id?B('Вид Шпиона','spy()')+B('Добавить блеф','reserve()')+B('Напоминание','chooseTarget()')+B('Настройки жетонов','layout()'):''}${B('Экспорт игры','exportGame()')}${B('Новая игра','resetAsk()')}</div>
- <h2>Заметки рассказчика</h2><textarea placeholder="Тайное слово, выбор Минервы, сроки эффектов…" oninput="s.notes=this.value;save()">${esc(s.notes)}</textarea>
+function more(){return `<section class="compact"><h1>Инструменты</h1><div class="actions">${B('Список ролей','catalog()')}${B('Таблички','signs()')}${B('Все жетоны','tokens()')}${B('Добавить жетон','tokenLibrary()')}${B('Странник',`extraToken(0)`)}${B('Миф',`extraToken(1)`)}${s.id?B('Имена игроков','showRoster()')+B('Несколько напоминаний','multiMark(0)')+B('Вид Шпиона','spy()')+B('Добавить блеф','reserve()')+B('Напоминание','chooseTarget()')+B('Настройки жетонов','layout()'):''}${B('Экспорт игры','exportGame()')}${B('Новая игра','resetAsk()')}</div>
+ <div class="split"><h2>Заметки рассказчика</h2>${B("Очистить","clearNotes()","bare")}</div><textarea placeholder="Тайное слово, выбор Минервы, сроки эффектов…" oninput="s.notes=this.value;save()">${esc(s.notes)}</textarea>
  ${join(s.extra,(t,i)=>B(esc(t)+' ×',`dropExtra(${i})`,'full'))}
  <p>Состояние сохраняется в этом браузере. Экспорт содержит секретные роли. Показывайте игрокам только экран их места или отдельную табличку.</p>
  <div class="line"></div><small>Фанатский карманный гримуар · Harry Potter, сценарий 1.2 из предоставленного листа. Независимый помощник рассказчика. Иллюстрации и персонажи принадлежат их правообладателям.</small></section>`}
@@ -448,13 +454,116 @@ function swapReserve(j){
 }
 function extraToken(k=2){pop('Дополнительный жетон',`<select id="kind"><option>Странник</option><option>Миф</option><option>Напоминание</option></select><input id="custom" maxlength="100" placeholder="Название и эффект">${B('Добавить',"if($('#custom').value){s.extra.push($('#kind').value+' · '+$('#custom').value);go(1)}",'primary')}`);$('#kind').selectedIndex=k}
 function tokens(){pop('Жетоны',join(s.players,(p,i)=>B(medal(p.r,40)+pname(p)+' · '+roles[p.r].name+(p.dead?' †':''),`seat(${i})`,'full bare'))+join(s.extra,t=>'<p>'+esc(t)+'</p>')||'Жетонов пока нет')}
-const signsList=['Да','Нет','Вы добрый','Вы злой','Вы отравлены','Вы пьяны','Вы умерли','Вы не просыпаетесь','Выберите игрока','Закройте глаза',...types]
-function signs(){pop('Таблички',`<input id="message" maxlength="120" placeholder="Свой текст">${B('Показать',"sign($('#message').value)",'full')}<div class="actions">${join(signsList,(t,i)=>B(t,`sign(signsList[${i}])`))}</div>`)}
+const signsList=['Да','Нет','Вы добрый','Вы злой','Вы отравлены','Вы пьяны','Вы умерли','Вы не просыпаетесь','Выберите игрока','Закройте глаза','Это ваш Демон','Это ваши Приспешники','Этот персонаж выбрал вас','Ваша новая роль','Применить способность?','Сделайте выбор','Вы выдвигали сегодня?','Вы голосовали сегодня?','Эти роли вне игры',...types]
+
 function sign(t){if(!t)return;shut();modal.className='single';modal.innerHTML=B('<h1>'+esc(t)+'</h1>','shut()','alone');modal.showModal()}
 function exportGame(){let a=document.createElement('a'),data={...s,id:undefined,players:s.players.map(p=>({...p,key:undefined,role:roles[p.r].name}))};a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='grimoire.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+const layouts=['Эллипс','Диагональ','Горизонтальный','Вертикальный']
+function layoutMenu(inGame){
+ return `<label>Расположение жетонов<select id="formation" ${inGame?'onchange="chooseLayout(+this.value)"':''}>${join(layouts,(label,i)=>`<option value="${i}" ${i===(s.layout||0)?'selected':''}>${label}</option>`)}</select></label>`
+}
+function chooseLayout(k){s.layout=k;arrange(0,false,true)}
+function gridLayout(n,kind){
+ const columns=kind===3?(n>10?3:2):kind===1?3:n>9?4:3
+ const rows=Math.ceil(n/columns),step=100/(columns+(kind===1?.45:0)),height=step*(rows*1.27+.3)*(s.height||1)
+ return {height,width:step*.75*s.scale,point(i){
+ const j=((s.reverse?-i:i)+(s.turn||0)+n*20)%n
+ let x=kind===3?Math.floor(j/rows):j%columns,y=kind===3?j%rows:Math.floor(j/columns)
+ let left=step*(x+.5+(kind===1&&y%2?.45:0)),top=(y+.48+(kind===1?x*.10:0))*100/(rows+.24)
+ return [left,top]
+ }}
+}
+function rotateOne(i){
+ const p=s.players[i];p.angle=((p.angle||0)+90)%360
+ render();shut()
+}
+function switchPlayers(i){
+ pop('Поменять роли',`<p>Роли и стороны поменяются местами. Имена, статусы, напоминания и номера останутся у игроков.</p><select id="other">${join(s.players,(p,j)=>i===j?'':`<option value="${j}">№ ${p.n} · ${pname(p)} · ${roles[p.r].name}</option>`)}</select>${B('Поменять',`swapRoles(${i},+$('#other').value)`,'primary')}`)
+}
+function swapRoles(i,j){
+ const a=s.players[i],b=s.players[j]
+ ;[a.r,b.r]=[b.r,a.r];[a.evil,b.evil]=[b.evil,a.evil]
+ shut();render()
+}
+function referencePage(){
+ return `<div class="compact reference"><div class="split"><h1>Список ролей</h1>${B('Исходный лист',"window.open('roles.jpg','_blank')")}</div>
+ <input type="search" aria-label="Поиск по ролям" placeholder="Имя или способность" oninput="searchRoles(this)">
+ ${join(groups,(t,g)=>`<section><h2 class="section g${g}">${t}</h2>${join(roles.filter(r=>r.g===g),detail)}</section>`)}</div>`
+}
+function searchRoles(input){
+ const q=input.value.trim().toLowerCase().replaceAll('ё','е')
+ for(const group of input.closest('.reference').querySelectorAll('section')){
+ let any=false
+ for(const it of group.querySelectorAll('.item')){
+ it.hidden=!it.textContent.toLowerCase().replaceAll('ё','е').includes(q)
+ if(!it.hidden)any=true
+ }
+ group.hidden=!any
+ }
+}
+function roleQR(){
+ const url=location.href.split('#')[0]+'#roles',qr=qrcode(0,'M')
+ qr.addData(url);qr.make()
+ pop('Список для игроков',`<div class="qr">${qr.createSvgTag(4,4)}</div><p>Откроется описание всех персонажей без состава партии и имён игроков.</p><input id="url" readonly value="${esc(url)}" onclick="this.select()">${B('Скопировать ссылку','copyLink()','primary')}${B('Открыть список',"window.open('#roles','_blank')",'full bare')}`)
+}
+function catalog(){
+ pop('Справочник',B('QR-код и ссылка для игроков','roleQR()','primary pad')+referencePage())
+}
+function recentMarks(i){
+ const list=(s.recent||[]).filter(([id,t])=>!s.players[i].marks.some(m=>m[0]===id&&m[1]===t))
+ if(!list.length)return ''
+ return `<div class="last"><small>Недавние напоминания</small><div class="actions">${join(list,m=>B(markIcon(m,34)+esc(m[1]),`reuseMark(${i},${s.recent.indexOf(m)})`))}</div></div>`
+}
+function reuseMark(i,j){const m=s.recent[j];addMark(i,m[0],m[1])}
+function putMark(p,id,t){
+ if(!t||p.marks.some(m=>m[0]===id&&m[1]===t))return
+ p.marks.push([id,t])
+ s.recent=[[id,t],...(s.recent||[]).filter(m=>m[0]!==id||m[1]!==t)].slice(0,4)
+}
+function addMark(i,id,t){putMark(s.players[i],id,t.trim());shut();render()}
+function multiMark(i){
+ const list=[[-1,'Пьяный'],[-1,'Отравленный'],...[...roles].sort((a,b)=>Number(has(b.id))-Number(has(a.id))).flatMap(r=>r.marks.map(m=>[r.id,m]))]
+ pop('Добавить несколько',`<p>Выберите игроков и метки. Каждую выбранную метку получат все отмеченные игроки.</p>
+ <div class="actions">${B('Выбрать всех',"selectTargets(true)")}${B('Снять выбор',"selectTargets(false)")}</div>
+ <div class="targets">${join(s.players,(p,k)=>`<label><input type="checkbox" name="target" value="${k}" ${i===k?'checked':''}>${p.n} · ${pname(p)}</label>`)}</div>
+ <div class="groupActions">${B('Добавить выбранные','applyMarks()','primary')}<input type="search" placeholder="Найти метку или роль" oninput="filterMarks(this.value)"></div>
+ ${join(list,([id,t],k)=>`<label class="row multi"><input type="checkbox" name="tag" value="${k}">${markIcon([id,t],48)}<span>${esc(t)}<br><small>${roles[id]?.name||'Состояние'}</small></span></label>`)}`)
+ modal.available=list
+}
+function selectTargets(flag){for(let el of modal.querySelectorAll('[name=target]'))el.checked=flag}
+function filterMarks(q){for(let el of modal.querySelectorAll('.multi'))el.hidden=!el.textContent.toLowerCase().includes(q.toLowerCase().trim())}
+function applyMarks(){
+ const targets=[...modal.querySelectorAll('[name=target]:checked')],tags=[...modal.querySelectorAll('[name=tag]:checked')]
+ if(!targets.length||!tags.length)return toast('Выберите игрока и напоминание')
+ for(const el of targets)for(const tag of tags)putMark(s.players[+el.value],...modal.available[+tag.value])
+ shut();render()
+}
+function savedSigns(){return JSON.parse(localStorage.getItem('hogwarts.signs')||'[]')}
+function storeSign(text){
+ const val=text.trim();if(!val)return
+ localStorage.setItem('hogwarts.signs',JSON.stringify([val,...savedSigns().filter(v=>v!==val)]));signs()
+}
+function deleteSign(i){let list=savedSigns();list.splice(i,1);localStorage.setItem('hogwarts.signs',JSON.stringify(list));signs()}
+function signs(){
+ pop('Таблички',`<input id="message" maxlength="120" placeholder="Свой текст"><div class="actions">${B('Показать',"sign($('#message').value)")}${B('Сохранить',"storeSign($('#message').value)")}</div>
+ ${join(savedSigns(),(t,i)=>`<div class="row pad">${B(esc(t),`sign(savedSigns()[${i}])`,'full')}${B('×',`deleteSign(${i})`,'circle','aria-label="Удалить табличку"')}</div>`)}
+ <div class="actions">${join(signsList,(t,i)=>B(t,`sign(signsList[${i}])`))}</div>`)
+}
+function clearNotes(){pop('Очистить заметки?',B('Очистить только заметки',"s.notes='';shut();render()",'primary'))}
+function showRoster(){
+ pop('Имена игроков',`<form onsubmit="saveNames(this);return false">${join(s.players,(p,i)=>`<label class="row"><b>${p.n}</b><input name="player" maxlength="22" value="${esc(p.name)}" placeholder="Игрок ${p.n}"></label>`)}<button class="primary">Сохранить имена</button></form>`)
+}
+function saveNames(form){
+ form.querySelectorAll('input').forEach((el,i)=>{s.players[i].name=el.value.trim()})
+ shut();render()
+}
+
+
 function resetAsk(){pop('Новая игра','<p>Текущая ссылка перестанет работать. Все места, роли и заметки этой партии будут очищены.</p>'+B('Начать заново','restart()','primary'))}
 function restart(){s=fresh();channel?.close();peer?.destroy();release?.();peer=null;channel=null;hostReady=online=later=all=showDead=false;go(0)}
-if(room)guest()
+if(room==='roles')book.innerHTML=logo+referencePage()
+else if(room)guest()
 else{render();if(s.id){host();$('#part1').scrollIntoView()}}
 modal.addEventListener('cancel',e=>{e.preventDefault();shut()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&modal.classList.contains('single'))shut()})
