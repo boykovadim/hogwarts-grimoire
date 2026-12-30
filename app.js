@@ -250,7 +250,7 @@ function invite(){
 }
 async function copyLink(){try{await navigator.clipboard.writeText($('#url').value);toast('Ссылка скопирована')}catch{$('#url').select();document.execCommand('copy')}}
 function progress(){return 'Получили роль · '+s.players.filter(p=>p.key).length+' из '+s.n}
-function statusText(){return online?'● Приём игроков открыт':hostReady?'Соединяемся с сетью… Можно раздать на этом телефоне.':'Ожидание ведущего. Если открыты две вкладки гримуара, закройте вторую.'}
+function statusText(){return online?'● Приём игроков открыт':hostReady?'Соединяемся с сетью… Можно раздать на этом телефоне.':'Приём игроков может быть открыт в другой вкладке.'}
 function updateStatus(v){online=v;if($('#status'))$('#status').textContent=statusText()}
 function claim(d){
  if(!d||!Number.isInteger(d.n)||typeof d.key!=='string'||!/^[a-f0-9-]{36}$/.test(d.key))return {error:'Неверный запрос'}
@@ -284,7 +284,7 @@ function host(){
  h.on('error',e=>{if(['peer-unavailable','webrtc'].includes(e.type)||h!==peer)return;updateStatus(false);peer=null;h.destroy();setTimeout(start,5500)})
  }start()
  })
- if(navigator.locks)navigator.locks.request('host-'+id,{ifAvailable:true},async lock=>{if(!lock){book.innerHTML=logo+'<div class="letter"><h2>Гримуар открыт в другой вкладке</h2><p>Продолжите там или закройте её и обновите эту страницу.</p>'+B('Обновить','location.reload()','primary')+'</div>';shut();return}return (async()=>{if(s.id===id){let latest=JSON.parse(localStorage.getItem(key));if(latest?.id===id){s=latest;render();await run()}}})()})
+ if(navigator.locks)navigator.locks.request('host-'+id,{ifAvailable:true},async lock=>{if(!lock){return}return (async()=>{if(s.id===id){let latest=JSON.parse(localStorage.getItem(key));if(latest?.id===id){s=latest;render();await run()}}})()})
  else run()
 }
 function localMenu(){pop('Выберите место',`<p>Нажмите номер и передайте телефон игроку. Галочкой отмечены выданные роли.</p><div class="numbers">${join(s.players,p=>B(p.n+(p.key?' ✓':''),`pass(${p.n})`))}</div>`)}
